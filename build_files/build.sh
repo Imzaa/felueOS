@@ -9,7 +9,9 @@ rpm -q steam
 [[ -n "$(rpm -qa '*nvidia*')" ]]
 
 ### 2. Native Firefox + Niri + Wayland portals (official Fedora repos)
-dnf5 -y install \
+# Bazzite ships openh264 while keeping fedora-cisco-openh264 disabled; enable it
+# temporarily so Firefox's (mozilla-openh264 if openh264) dependency resolves.
+dnf5 -y --enable-repo=fedora-cisco-openh264 install \
     firefox \
     niri \
     xwayland-satellite \
@@ -36,7 +38,12 @@ if ! dnf5 repolist --all | grep -E '^terra[[:space:]]' >/dev/null; then
         terra-gpg-keys
 fi
 
-dnf5 -y --enable-repo=terra install \
+TERRA_ARGS=(--enable-repo=terra)
+if dnf5 repolist --all | grep -E '^terra-extras[[:space:]]' >/dev/null; then
+    TERRA_ARGS+=(--enable-repo=terra-extras)
+fi
+
+dnf5 -y "${TERRA_ARGS[@]}" install \
     umbriel \
     xdg-desktop-portal-umbriel \
     ghostty \
