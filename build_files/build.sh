@@ -103,5 +103,14 @@ fi
 # Verify Wayland sessions are registered for the login manager (Niri, Umbriel, KDE Plasma)
 ls -l /usr/share/wayland-sessions/
 
+# Register FelueOS distro logo in os-release (for KDE About / system info)
+if [[ -f /usr/lib/os-release ]]; then
+    if grep -q '^LOGO=' /usr/lib/os-release; then
+        sed -i 's/^LOGO=.*/LOGO=felueos-logo/' /usr/lib/os-release
+    else
+        echo 'LOGO=felueos-logo' >> /usr/lib/os-release
+    fi
+fi
+
 systemctl enable podman.socket
 dnf5 clean all

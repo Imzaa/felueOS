@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Flat Fedora-heritage asymmetric emblem (3 circular corners + 1 softly squared bottom-left) -->
+  <path d="M 256 28
+           A 228 228 0 0 1 484 256
+           A 228 228 0 0 1 256 484
+           L 112 484
+           A 84 84 0 0 1 28 400
+           L 28 256
+           A 228 228 0 0 1 256 28
+           Z"
+        fill="#294172"/>
+
+  <!-- Fedora "f" mark (pure white, Swiss modular grid, crisp architectural terminals) -->
+  <path d="M 330 176
+           A 54 54 0 0 0 222 176
+           L 222 294"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-width="46"
+        stroke-linecap="butt"
+        stroke-linejoin="miter"/>
+
+  <!-- "f" crossbar (top edge y=217 aligns flush with the top of the "u" right stem) -->
+  <line x1="156" y1="240" x2="290" y2="240"
+        stroke="#FFFFFF"
+        stroke-width="46"
+        stroke-linecap="butt"/>
+
+  <!-- Universal Blue "u" mark (matching 54px inner radius, 14px stencil cut, distinct vertical left rise) -->
+  <path d="M 222 308
+           L 222 330
+           A 54 54 0 0 0 330 330
+           L 330 217"
+        fill="none"
+        stroke="#56B4F0"
+        stroke-width="46"
+        stroke-linecap="butt"
+        stroke-linejoin="miter"/>
+</svg>
