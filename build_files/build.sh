@@ -8,10 +8,21 @@ cp -avf "/ctx/system_files"/. /
 rpm -q steam
 [[ -n "$(rpm -qa '*nvidia*')" ]]
 
-### 2. Native Firefox + Niri + Wayland portals (official Fedora repos)
-# Bazzite ships openh264 while keeping fedora-cisco-openh264 disabled; enable it
-# temporarily so Firefox's (mozilla-openh264 if openh264) dependency resolves.
-dnf5 -y --enable-repo=fedora-cisco-openh264 install \
+### 2. Native Firefox + Niri + Wayland portals
+# Bazzite ships openh264 (epoch 1:) from negativo17 fedora-multimedia, so Firefox's
+# (mozilla-openh264 if openh264) dependency needs the matching negativo17 repo.
+REPOLIST="$(dnf5 repolist --all)"
+MM_REPO="$(printf '%s\n' "$REPOLIST" | awk '/^(negativo17-)?fedora-multimedia[[:space:]]/ && !seen {print $1; seen=1}')"
+if [[ -n "$MM_REPO" ]]; then
+    FIREFOX_REPO_ARGS=(--enable-repo="${MM_REPO}")
+else
+    FIREFOX_REPO_ARGS=(
+        --repofrompath 'negativo17-multimedia,https://negativo17.org/repos/multimedia/fedora-$releasever/$basearch/'
+        --nogpgcheck
+    )
+fi
+
+dnf5 -y "${FIREFOX_REPO_ARGS[@]}" install \
     firefox \
     niri \
     xwayland-satellite \
@@ -31,15 +42,16 @@ dnf5 -y copr disable duxlabs/dux-repo
 dnf5 -y copr disable duxlabs/dms
 
 ### 4. Umbriel + Umbriel Portal + Ghostty + ASUS ROG tools via Terra
-if ! dnf5 repolist --all | grep -E '^terra[[:space:]]' >/dev/null; then
+if ! printf '%s\n' "$REPOLIST" | grep -E '^terra[[:space:]]' >/dev/null; then
     dnf5 -y install --nogpgcheck \
-        --repofrompath "terra,https://repos.fyralabs.com/terra\$releasever" \
+        --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
         terra-release \
         terra-gpg-keys
+    REPOLIST="$(dnf5 repolist --all)"
 fi
 
 TERRA_ARGS=(--enable-repo=terra)
-if dnf5 repolist --all | grep -E '^terra-extras[[:space:]]' >/dev/null; then
+if printf '%s\n' "$REPOLIST" | grep -E '^terra-extras[[:space:]]' >/dev/null; then
     TERRA_ARGS+=(--enable-repo=terra-extras)
 fi
 
