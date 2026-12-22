@@ -9,20 +9,20 @@ rpm -q steam
 [[ -n "$(rpm -qa '*nvidia*')" ]]
 
 ### 2. Native Firefox + Niri + Wayland portals
-# Bazzite ships openh264 (epoch 1:) from negativo17 fedora-multimedia, so Firefox's
-# (mozilla-openh264 if openh264) dependency needs the matching negativo17 repo.
+# Bazzite ships openh264 (epoch 1:) and multimedia libs from negativo17 fedora-multimedia,
+# so Firefox, Wine, and FreeRDP/WinBoat need the matching negativo17 repo enabled during build.
 REPOLIST="$(dnf5 repolist --all)"
 MM_REPO="$(printf '%s\n' "$REPOLIST" | awk '/^(negativo17-)?fedora-multimedia[[:space:]]/ && !seen {print $1; seen=1}')"
 if [[ -n "$MM_REPO" ]]; then
-    FIREFOX_REPO_ARGS=(--enable-repo="${MM_REPO}")
+    MM_REPO_ARGS=(--enable-repo="${MM_REPO}")
 else
-    FIREFOX_REPO_ARGS=(
+    MM_REPO_ARGS=(
         --repofrompath 'negativo17-multimedia,https://negativo17.org/repos/multimedia/fedora-$releasever/$basearch/'
         --nogpgcheck
     )
 fi
 
-dnf5 -y "${FIREFOX_REPO_ARGS[@]}" install \
+dnf5 -y "${MM_REPO_ARGS[@]}" install \
     firefox \
     niri \
     xwayland-satellite \
@@ -41,7 +41,7 @@ dnf5 -y install \
 dnf5 -y copr disable duxlabs/dux-repo
 dnf5 -y copr disable duxlabs/dms
 
-### 4. Umbriel + Umbriel Portal + Ghostty + ASUS ROG tools via Terra
+### 4. Umbriel + Umbriel Portal + Ghostty + ASUS ROG tools + WinBoat via Terra
 if ! printf '%s\n' "$REPOLIST" | grep -E '^terra[[:space:]]' >/dev/null; then
     dnf5 -y install --nogpgcheck \
         --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
@@ -54,13 +54,40 @@ TERRA_ARGS=(--enable-repo=terra)
 if printf '%s\n' "$REPOLIST" | grep -E '^terra-extras[[:space:]]' >/dev/null; then
     TERRA_ARGS+=(--enable-repo=terra-extras)
 fi
+if printf '%s\n' "$REPOLIST" | grep -E '^terra-mesa[[:space:]]' >/dev/null; then
+    TERRA_ARGS+=(--enable-repo=terra-mesa)
+fi
 
-dnf5 -y "${TERRA_ARGS[@]}" install \
+# Explicitly include podman-compose + freerdp alongside winboat so winboat's
+# ((moby-engine and docker-compose) or (podman and podman-compose)) requirement
+# resolves via podman without colliding with bazzite-dx's docker-ce, while
+# supporting both Docker and Podman backends.
+dnf5 -y "${TERRA_ARGS[@]}" "${MM_REPO_ARGS[@]}" install \
     umbriel \
     xdg-desktop-portal-umbriel \
     ghostty \
     asusctl \
-    rog-control-center
+    rog-control-center \
+    winboat \
+    freerdp \
+    podman-compose
+
+### 5. Standalone Wine support
+# Enable Bazzite's Terra Mesa + negativo17 multimedia repos so Wine's 64-bit/32-bit
+# graphics and codec dependencies match the base image.
+dnf5 -y "${TERRA_ARGS[@]}" "${MM_REPO_ARGS[@]}" install \
+    wine
+
+# Bazzite already ships a pinned /usr/bin/winetricks script directly; only install the RPM if absent
+if [[ ! -x /usr/bin/winetricks ]]; then
+    dnf5 -y install winetricks
+fi
+
+# Verify Wine and WinBoat tooling are installed
+rpm -q wine winboat freerdp podman-compose
+command -v wine
+command -v winetricks
+command -v winboat
 
 # Keep third-party Terra repos disabled on the final booted image
 for repo in /etc/yum.repos.d/terra*.repo; do
@@ -69,7 +96,7 @@ for repo in /etc/yum.repos.d/terra*.repo; do
     fi
 done
 
-### 5. Portal routing & per-compositor DMS autostart
+### 6. Portal routing & per-compositor DMS autostart
 mkdir -p /usr/share/xdg-desktop-portal
 
 if [[ ! -f /usr/share/xdg-desktop-portal/niri-portals.conf ]]; then
@@ -112,5 +139,6 @@ if [[ -f /usr/lib/os-release ]]; then
     fi
 fi
 
+systemctl enable docker.socket
 systemctl enable podman.socket
 dnf5 clean all
