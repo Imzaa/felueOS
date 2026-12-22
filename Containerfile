@@ -3,8 +3,10 @@ FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 
-# Base Image
-FROM ghcr.io/ublue-os/bazzite:stable
+# Base Image (Bazzite DX NVIDIA tracks latest stable Fedora, currently Fedora 45,
+# and includes pre-signed NVIDIA open drivers, Steam, gaming stack, KDE Plasma,
+# plus DX dev tools: Docker, Podman, Distrobox, VS Code, and QEMU/KVM/libvirt)
+FROM ghcr.io/ublue-os/bazzite-dx-nvidia:stable
 ## Other possible base images include:
 # FROM ghcr.io/ublue-os/bazzite:testing
 # FROM ghcr.io/ublue-os/aurora:stable

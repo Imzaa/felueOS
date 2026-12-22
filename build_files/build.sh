@@ -1,27 +1,88 @@
 #!/bin/bash
-
 set -ouex pipefail
 
-# Copy the contents of system_files/ of the git repo to /
+# Copy any custom files from system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
 
-### Install packages
+### 1. Sanity-check base image (Bazzite DX NVIDIA provides NVIDIA, Steam, dev tools, and KDE Plasma)
+rpm -q steam
+[[ -n "$(rpm -qa '*nvidia*')" ]]
 
-# Packages can be installed from any enabled yum repo on the image.
-# RPMfusion repos are available by default in ublue main images
-# List of rpmfusion packages can be found here:
-# https://mirrors.rpmfusion.org/mirrorlist?path=free/fedora/updates/43/x86_64/repoview/index.html&protocol=https&redirect=1
+### 2. Native Firefox + Niri + Wayland portals (official Fedora repos)
+dnf5 -y install \
+    firefox \
+    niri \
+    xwayland-satellite \
+    accountsservice \
+    xdg-desktop-portal-gnome \
+    xdg-desktop-portal-gtk
 
-# this installs a package from fedora repos
-dnf5 install -y tmux
+### 3. DMS (Dux Modular Shell) via Dux Labs COPR
+dnf5 -y copr enable duxlabs/dux-repo
+dnf5 -y copr enable duxlabs/dms
 
-# Use a COPR Example:
-#
-# dnf5 -y copr enable ublue-os/staging
-# dnf5 -y install package
-# Disable COPRs so they don't end up enabled on the final image:
-# dnf5 -y copr disable ublue-os/staging
+dnf5 -y install \
+    dms \
+    matugen
 
-#### Example for enabling a System Unit File
+dnf5 -y copr disable duxlabs/dux-repo
+dnf5 -y copr disable duxlabs/dms
+
+### 4. Umbriel + Umbriel Portal + Ghostty + ASUS ROG tools via Terra
+if ! dnf5 repolist --all | grep -E '^terra[[:space:]]' >/dev/null; then
+    dnf5 -y install --nogpgcheck \
+        --repofrompath "terra,https://repos.fyralabs.com/terra\$releasever" \
+        terra-release \
+        terra-gpg-keys
+fi
+
+dnf5 -y --enable-repo=terra install \
+    umbriel \
+    xdg-desktop-portal-umbriel \
+    ghostty \
+    asusctl \
+    rog-control-center
+
+# Keep third-party Terra repos disabled on the final booted image
+for repo in /etc/yum.repos.d/terra*.repo; do
+    if [[ -f "$repo" ]]; then
+        sed -i 's/^enabled=1/enabled=0/' "$repo"
+    fi
+done
+
+### 5. Portal routing & per-compositor DMS autostart
+mkdir -p /usr/share/xdg-desktop-portal
+
+if [[ ! -f /usr/share/xdg-desktop-portal/niri-portals.conf ]]; then
+    cat <<'EOF' >/usr/share/xdg-desktop-portal/niri-portals.conf
+[preferred]
+default=gnome;gtk
+org.freedesktop.impl.portal.Access=gtk
+org.freedesktop.impl.portal.Notification=gtk
+org.freedesktop.impl.portal.Secret=gnome-keyring
+EOF
+fi
+
+if [[ ! -f /usr/share/xdg-desktop-portal/umbriel-portals.conf ]]; then
+    cat <<'EOF' >/usr/share/xdg-desktop-portal/umbriel-portals.conf
+[preferred]
+default=umbriel;gtk
+EOF
+fi
+
+# Bind DMS only to Niri / Umbriel user services so it never launches inside KDE Plasma
+if [[ -f /usr/lib/systemd/user/dms.service ]]; then
+    systemctl --global disable dms.service 2>/dev/null || true
+    if [[ -f /usr/lib/systemd/user/niri.service ]]; then
+        systemctl --global add-wants niri.service dms.service
+    fi
+    if [[ -f /usr/lib/systemd/user/umbriel.service ]]; then
+        systemctl --global add-wants umbriel.service dms.service
+    fi
+fi
+
+# Verify Wayland sessions are registered for the login manager (Niri, Umbriel, KDE Plasma)
+ls -l /usr/share/wayland-sessions/
 
 systemctl enable podman.socket
+dnf5 clean all
