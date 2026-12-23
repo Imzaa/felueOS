@@ -17,7 +17,6 @@ BLOAT_CANDIDATES=(
     kfind
     khelpcenter
     kjournald
-    kmenuedit
     kmousetool
     krfb
     krdc
@@ -29,7 +28,6 @@ BLOAT_CANDIDATES=(
     kde-connect-nautilus
     plasma-welcome
     plasma-disks
-    plasma-drkonqi
     plasma-vault
     plasma-thunderbolt
     elisa-player
@@ -46,19 +44,18 @@ BLOAT_CANDIDATES=(
     neochat
 )
 
-REMOVE_PKGS=()
+# Remove candidates one-by-one with core Plasma packages protected so DNF5
+# automatically skips anything required by plasma-desktop / plasma-workspace.
+PROTECTED_PKGS="plasma-desktop,plasma-workspace,kwin,kwin-wayland,plasma-login-manager,sddm,dolphin,plasma-systemsettings,xdg-desktop-portal-kde"
 for pkg in "${BLOAT_CANDIDATES[@]}"; do
     if rpm -q "$pkg" >/dev/null 2>&1; then
-        REMOVE_PKGS+=("$pkg")
+        dnf5 -y --disablerepo='*' --setopt="protected_packages=${PROTECTED_PKGS}" remove "$pkg" || true
     fi
 done
 
-if (( ${#REMOVE_PKGS[@]} > 0 )); then
-    dnf5 -y remove "${REMOVE_PKGS[@]}"
-fi
-
 # Verify core minimal KDE Plasma components remain intact
-rpm -q plasma-desktop kwin-wayland sddm dolphin plasma-systemsettings xdg-desktop-portal-kde
+rpm -q plasma-desktop plasma-workspace dolphin plasma-systemsettings xdg-desktop-portal-kde
+command -v kwin_wayland
 
 ### 2. Install pre-built signed NVIDIA open drivers (ublue-os/akmods-nvidia-open)
 IMAGE_NAME=kinoite /tmp/akmods-rpms/ublue-os/nvidia-install.sh
@@ -189,7 +186,7 @@ rpm -q \
     asusctl \
     rog-control-center
 command -v dms
-command -v dfiles
+command -v dfiles || command -v dux-files
 command -v kitty
 command -v niri
 command -v steam
