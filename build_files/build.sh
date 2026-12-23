@@ -1,47 +1,146 @@
 #!/bin/bash
 set -ouex pipefail
 
-# Copy any custom files from system_files/ into the image root
+# Copy custom files from system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
+chmod 0755 /usr/libexec/felueos-dms-niri-init
 
-### 1. Sanity-check base image (Bazzite DX NVIDIA provides NVIDIA, Steam, dev tools, and KDE Plasma)
-rpm -q steam
+### 1. Strip optional KDE & base bloat (keep minimal KDE Plasma + essentials)
+BLOAT_CANDIDATES=(
+    firefox
+    firefox-langpacks
+    toolbox
+    konsole
+    kwrite
+    kcharselect
+    kdebugsettings
+    kfind
+    khelpcenter
+    kjournald
+    kmenuedit
+    kmousetool
+    krfb
+    krdc
+    kwalletmanager
+    kwalletmanager5
+    kde-connect
+    kde-connect-libs
+    kdeconnectd
+    kde-connect-nautilus
+    plasma-welcome
+    plasma-disks
+    plasma-drkonqi
+    plasma-vault
+    plasma-thunderbolt
+    elisa-player
+    dragon
+    gwenview
+    okular
+    skanpage
+    kcalc
+    kamoso
+    kolourpaint
+    filelight
+    kcolorchooser
+    kruler
+    neochat
+)
+
+REMOVE_PKGS=()
+for pkg in "${BLOAT_CANDIDATES[@]}"; do
+    if rpm -q "$pkg" >/dev/null 2>&1; then
+        REMOVE_PKGS+=("$pkg")
+    fi
+done
+
+if (( ${#REMOVE_PKGS[@]} > 0 )); then
+    dnf5 -y remove "${REMOVE_PKGS[@]}"
+fi
+
+# Verify core minimal KDE Plasma components remain intact
+rpm -q plasma-desktop kwin-wayland sddm dolphin plasma-systemsettings xdg-desktop-portal-kde
+
+### 2. Install pre-built signed NVIDIA open drivers (ublue-os/akmods-nvidia-open)
+IMAGE_NAME=kinoite /tmp/akmods-rpms/ublue-os/nvidia-install.sh
 [[ -n "$(rpm -qa '*nvidia*')" ]]
 
-### 2. Native Firefox + Niri + Wayland portals
-# Bazzite ships openh264 (epoch 1:) and multimedia libs from negativo17 fedora-multimedia,
-# so Firefox, Wine, and FreeRDP/WinBoat need the matching negativo17 repo enabled during build.
+# Ensure declarative Wayland/NVIDIA bootc kernel arguments exist
+mkdir -p /usr/lib/bootc/kargs.d
+if ! grep -rq 'nvidia-drm\.modeset=1' /usr/lib/bootc/kargs.d/ 2>/dev/null; then
+    cat <<'EOF' >/usr/lib/bootc/kargs.d/10-felueos-nvidia.toml
+kargs = [
+  "rd.driver.blacklist=nouveau",
+  "modprobe.blacklist=nouveau",
+  "nvidia-drm.modeset=1",
+  "nvidia-drm.fbdev=1",
+]
+EOF
+fi
+
+### 3. Detect multimedia repo (negativo17) after nvidia-install.sh
 REPOLIST="$(dnf5 repolist --all)"
 MM_REPO="$(printf '%s\n' "$REPOLIST" | awk '/^(negativo17-)?fedora-multimedia[[:space:]]/ && !seen {print $1; seen=1}')"
 if [[ -n "$MM_REPO" ]]; then
     MM_REPO_ARGS=(--enable-repo="${MM_REPO}")
 else
-    MM_REPO_ARGS=(
-        --repofrompath 'negativo17-multimedia,https://negativo17.org/repos/multimedia/fedora-$releasever/$basearch/'
-        --nogpgcheck
-    )
+    MM_REPO_ARGS=()
 fi
 
-dnf5 -y "${MM_REPO_ARGS[@]}" install \
-    firefox \
+### 4. Distrobox + Podman + Kitty + Niri + Wayland portals
+dnf5 -y install \
+    distrobox \
+    podman \
+    kitty \
     niri \
     xwayland-satellite \
     accountsservice \
+    gnome-keyring \
     xdg-desktop-portal-gnome \
-    xdg-desktop-portal-gtk
+    xdg-desktop-portal-gtk \
+    xdg-desktop-portal-kde
 
-### 3. DMS (Dux Modular Shell) via Dux Labs COPR
+### 5. DMS (Dux Modular Shell) + Dux Files via Dux Labs COPR
 dnf5 -y copr enable duxlabs/dux-repo
 dnf5 -y copr enable duxlabs/dms
 
 dnf5 -y install \
     dms \
+    dux-files \
     matugen
 
 dnf5 -y copr disable duxlabs/dux-repo
 dnf5 -y copr disable duxlabs/dms
 
-### 4. Umbriel + Umbriel Portal + Ghostty + ASUS ROG tools + WinBoat via Terra
+### 6. Gaming stack: Steam + Wine + Winetricks + Bazzite-style gaming helpers
+# Use fedora-workstation-repositories (rpmfusion-nonfree-steam, scoped strictly to steam)
+# so Steam installs cleanly without colliding with negativo17 multimedia/NVIDIA repos.
+if ! printf '%s\n' "$REPOLIST" | grep -E '^rpmfusion-nonfree-steam[[:space:]]' >/dev/null; then
+    dnf5 -y install fedora-workstation-repositories
+    REPOLIST="$(dnf5 repolist --all)"
+fi
+
+if printf '%s\n' "$REPOLIST" | grep -E '^rpmfusion-nonfree-steam[[:space:]]' >/dev/null; then
+    STEAM_REPO_ARGS=(--enable-repo=rpmfusion-nonfree-steam)
+else
+    STEAM_REPO_ARGS=(
+        --repofrompath 'negativo17-steam,https://negativo17.org/repos/steam/fedora-$releasever/$basearch/'
+        --nogpgcheck
+    )
+fi
+
+dnf5 -y "${STEAM_REPO_ARGS[@]}" "${MM_REPO_ARGS[@]}" install \
+    steam \
+    steam-devices \
+    gamescope \
+    gamemode \
+    gamemode.i686 \
+    mangohud \
+    mangohud.i686 \
+    vulkan-tools \
+    wine \
+    winetricks
+
+### 7. ASUS ROG tools + WinBoat + FreeRDP + podman-compose via Terra
 if ! printf '%s\n' "$REPOLIST" | grep -E '^terra[[:space:]]' >/dev/null; then
     dnf5 -y install --nogpgcheck \
         --repofrompath 'terra,https://repos.fyralabs.com/terra$releasever' \
@@ -54,83 +153,95 @@ TERRA_ARGS=(--enable-repo=terra)
 if printf '%s\n' "$REPOLIST" | grep -E '^terra-extras[[:space:]]' >/dev/null; then
     TERRA_ARGS+=(--enable-repo=terra-extras)
 fi
-if printf '%s\n' "$REPOLIST" | grep -E '^terra-mesa[[:space:]]' >/dev/null; then
-    TERRA_ARGS+=(--enable-repo=terra-mesa)
-fi
 
-# Explicitly include podman-compose + freerdp alongside winboat so winboat's
-# ((moby-engine and docker-compose) or (podman and podman-compose)) requirement
-# resolves via podman without colliding with bazzite-dx's docker-ce, while
-# supporting both Docker and Podman backends.
 dnf5 -y "${TERRA_ARGS[@]}" "${MM_REPO_ARGS[@]}" install \
-    umbriel \
-    xdg-desktop-portal-umbriel \
-    ghostty \
     asusctl \
     rog-control-center \
     winboat \
     freerdp \
     podman-compose
 
-### 5. Standalone Wine support
-# Enable Bazzite's Terra Mesa + negativo17 multimedia repos so Wine's 64-bit/32-bit
-# graphics and codec dependencies match the base image.
-dnf5 -y "${TERRA_ARGS[@]}" "${MM_REPO_ARGS[@]}" install \
-    wine
-
-# Bazzite already ships a pinned /usr/bin/winetricks script directly; only install the RPM if absent
-if [[ ! -x /usr/bin/winetricks ]]; then
-    dnf5 -y install winetricks
-fi
-
-# Verify Wine and WinBoat tooling are installed
-rpm -q wine winboat freerdp podman-compose
-command -v wine
-command -v winetricks
-command -v winboat
-
-# Keep third-party Terra repos disabled on the final booted image
-for repo in /etc/yum.repos.d/terra*.repo; do
+# Keep third-party repos disabled on the final booted image
+for repo in /etc/yum.repos.d/terra*.repo /etc/yum.repos.d/rpmfusion-nonfree-steam.repo; do
     if [[ -f "$repo" ]]; then
         sed -i 's/^enabled=1/enabled=0/' "$repo"
     fi
 done
 
-### 6. Portal routing & per-compositor DMS autostart
-mkdir -p /usr/share/xdg-desktop-portal
+# Sanity-check key packages and commands
+rpm -q \
+    distrobox \
+    podman \
+    kitty \
+    niri \
+    dms \
+    dux-files \
+    steam \
+    steam-devices \
+    gamescope \
+    gamemode \
+    mangohud \
+    wine \
+    winetricks \
+    winboat \
+    freerdp \
+    podman-compose \
+    asusctl \
+    rog-control-center
+command -v dms
+command -v dfiles
+command -v kitty
+command -v niri
+command -v steam
+command -v wine
+command -v winetricks
+command -v winboat
 
-if [[ ! -f /usr/share/xdg-desktop-portal/niri-portals.conf ]]; then
-    cat <<'EOF' >/usr/share/xdg-desktop-portal/niri-portals.conf
+### 8. Niri portal routing (Dux Files -> KDE -> GTK for FileChooser; GNOME for ScreenCast)
+# Detect exact portal name shipped by dux-files (typically dfiles.portal)
+DFILES_PORTAL=""
+for candidate in dfiles dux-files dev.duxlabs.files; do
+    if [[ -f "/usr/share/xdg-desktop-portal/portals/${candidate}.portal" ]]; then
+        DFILES_PORTAL="${candidate}"
+        break
+    fi
+done
+
+if [[ -n "$DFILES_PORTAL" ]]; then
+    FILE_CHOOSER_PORTAL="${DFILES_PORTAL};kde;gtk"
+else
+    FILE_CHOOSER_PORTAL="kde;gtk"
+fi
+
+# Overwrite both /usr/share and /etc/xdg so Fedora's stock niri-portals.conf
+# (which routes FileChooser to gnome/Nautilus) never takes precedence.
+mkdir -p /usr/share/xdg-desktop-portal /etc/xdg/xdg-desktop-portal
+for portal_dir in /usr/share/xdg-desktop-portal /etc/xdg/xdg-desktop-portal; do
+    cat <<EOF >"${portal_dir}/niri-portals.conf"
 [preferred]
 default=gnome;gtk
+org.freedesktop.impl.portal.FileChooser=${FILE_CHOOSER_PORTAL}
 org.freedesktop.impl.portal.Access=gtk
 org.freedesktop.impl.portal.Notification=gtk
 org.freedesktop.impl.portal.Secret=gnome-keyring
 EOF
-fi
+done
 
-if [[ ! -f /usr/share/xdg-desktop-portal/umbriel-portals.conf ]]; then
-    cat <<'EOF' >/usr/share/xdg-desktop-portal/umbriel-portals.conf
-[preferred]
-default=umbriel;gtk
-EOF
-fi
-
-# Bind DMS only to Niri / Umbriel user services so it never launches inside KDE Plasma
-if [[ -f /usr/lib/systemd/user/dms.service ]]; then
-    systemctl --global disable dms.service 2>/dev/null || true
-    if [[ -f /usr/lib/systemd/user/niri.service ]]; then
+### 9. Per-compositor DMS + Niri auto-init user services (never launches inside KDE Plasma)
+if [[ -f /usr/lib/systemd/user/niri.service ]]; then
+    if [[ -f /usr/lib/systemd/user/dms.service ]]; then
+        systemctl --global disable dms.service 2>/dev/null || true
         systemctl --global add-wants niri.service dms.service
     fi
-    if [[ -f /usr/lib/systemd/user/umbriel.service ]]; then
-        systemctl --global add-wants umbriel.service dms.service
+    if [[ -f /usr/lib/systemd/user/felueos-dms-niri-init.service ]]; then
+        systemctl --global add-wants niri.service felueos-dms-niri-init.service
     fi
 fi
 
-# Verify Wayland sessions are registered for the login manager (Niri, Umbriel, KDE Plasma)
+# Verify Wayland sessions are registered for SDDM (Niri, KDE Plasma)
 ls -l /usr/share/wayland-sessions/
 
-# Register FelueOS distro logo in os-release (for KDE About / system info)
+### 10. Branding, persistent /nix mount, system services, and initramfs rebuild
 if [[ -f /usr/lib/os-release ]]; then
     if grep -q '^LOGO=' /usr/lib/os-release; then
         sed -i 's/^LOGO=.*/LOGO=felueos-logo/' /usr/lib/os-release
@@ -139,10 +250,16 @@ if [[ -f /usr/lib/os-release ]]; then
     fi
 fi
 
-# Pre-create /nix mountpoint for persistent /var/nix bind mount (works with composefs read-only root)
 mkdir -p /nix
 systemctl enable nix.mount
-
-systemctl enable docker.socket
 systemctl enable podman.socket
+systemctl enable asusd.service 2>/dev/null || true
+
+# Rebuild initramfs so NVIDIA open kernel modules are embedded in the bootc image
+KERNEL_VERSION="$(rpm -q --queryformat='%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core)"
+export DRACUT_NO_XATTR=1
+dracut --no-hostonly --kver "$KERNEL_VERSION" --reproducible --add ostree \
+    -f "/usr/lib/modules/$KERNEL_VERSION/initramfs.img"
+chmod 0600 "/usr/lib/modules/$KERNEL_VERSION/initramfs.img"
+
 dnf5 clean all

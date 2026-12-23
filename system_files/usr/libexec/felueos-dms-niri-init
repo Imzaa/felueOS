@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+NIRI_DIR="${CONFIG_HOME}/niri"
+NIRI_CONFIG="${NIRI_DIR}/config.kdl"
+STATE_DIR="${STATE_HOME}/felueos"
+STAMP_FILE="${STATE_DIR}/dms-niri-initialized"
+
+# Only auto-configure once per user
+if [[ -f "$STAMP_FILE" ]]; then
+    exit 0
+fi
+
+if ! command -v dms >/dev/null 2>&1; then
+    exit 0
+fi
+
+mkdir -p "$NIRI_DIR" "$STATE_DIR"
+
+# If config.kdl does not exist, initialize fresh; if a pre-DMS stock config exists
+# without any dms/ include, force-initialize (dms backs up the previous config.kdl).
+if [[ ! -f "$NIRI_CONFIG" ]]; then
+    dms setup headless --compositor niri --terminal kitty --skip-existing \
+        || dms setup headless --compositor niri --terminal kitty -y
+elif ! grep -q 'dms/' "$NIRI_CONFIG"; then
+    dms setup headless --compositor niri --terminal kitty --force \
+        || dms setup headless --compositor niri --terminal kitty -y --force
+fi
+
+# Ensure Dux Files chooser portal dialogs float nicely in Niri
+if [[ -f "$NIRI_CONFIG" ]] && ! grep -q 'dev\\\.duxlabs\\\.files\\\.chooser' "$NIRI_CONFIG"; then
+    cat <<'EOF' >>"$NIRI_CONFIG"
+
+// Float Dux Files portal chooser dialogs
+window-rule {
+    match app-id=r#"^dev\.duxlabs\.files\.chooser$"#
+    open-floating true
+}
+EOF
+fi
+
+touch "$STAMP_FILE"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Initialize DMS configuration for Niri with Kitty and Dux Files
+ConditionPathExists=!%S/felueos/dms-niri-initialized
+Before=niri.service dms.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/felueos-dms-niri-init
+
+[Install]
+WantedBy=niri.service
