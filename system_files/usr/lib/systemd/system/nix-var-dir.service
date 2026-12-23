@@ -1,0 +1,11 @@
+[Unit]
+Description=Create persistent /var/nix directory for Nix bind mount
+DefaultDependencies=no
+RequiresMountsFor=/var
+ConditionPathExists=!/var/nix
+Before=nix.mount local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/mkdir -p /var/nix
+RemainAfterExit=yes

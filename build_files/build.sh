@@ -139,6 +139,10 @@ if [[ -f /usr/lib/os-release ]]; then
     fi
 fi
 
+# Pre-create /nix mountpoint for persistent /var/nix bind mount (works with composefs read-only root)
+mkdir -p /nix
+systemctl enable nix.mount
+
 systemctl enable docker.socket
 systemctl enable podman.socket
 dnf5 clean all
