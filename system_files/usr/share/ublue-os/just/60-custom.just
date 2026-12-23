@@ -5,7 +5,9 @@ install-nix:
     if ! mountpoint -q /nix; then
         sudo systemctl start nix.mount
     fi
-    curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install linux
+    # --no-modify-profile avoids writing to read-only /usr/share/fish/vendor_conf.d;
+    # FelueOS ships /etc/profile.d/nix-daemon.sh and /etc/fish/conf.d/nix.fish instead.
+    curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install linux --no-modify-profile
 
 # Uninstall Nix via Determinate Nix Installer
 uninstall-nix:
@@ -17,7 +19,7 @@ uninstall-nix:
 setup-dms-niri:
     #!/usr/bin/env bash
     set -euo pipefail
-    rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/felueos/dms-niri-initialized"
+    rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/felueos"/dms-niri-initialized*
     /usr/libexec/felueos-dms-niri-init
     echo "DMS Niri config initialized. Run 'niri validate' to verify."
 

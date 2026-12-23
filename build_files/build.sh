@@ -42,6 +42,7 @@ BLOAT_CANDIDATES=(
     kcolorchooser
     kruler
     neochat
+    xwaylandvideobridge
 )
 
 # Remove candidates one-by-one with core Plasma packages protected so DNF5
@@ -56,6 +57,13 @@ done
 # Verify core minimal KDE Plasma components remain intact
 rpm -q plasma-desktop plasma-workspace dolphin plasma-systemsettings xdg-desktop-portal-kde
 command -v kwin_wayland
+
+# If xwaylandvideobridge remains installed for any reason, restrict autostart to KDE only
+if [[ -f /etc/xdg/autostart/org.kde.xwaylandvideobridge.desktop ]]; then
+    if ! grep -q '^OnlyShowIn=' /etc/xdg/autostart/org.kde.xwaylandvideobridge.desktop; then
+        echo 'OnlyShowIn=KDE;' >> /etc/xdg/autostart/org.kde.xwaylandvideobridge.desktop
+    fi
+fi
 
 ### 2. Install pre-built signed NVIDIA open drivers (ublue-os/akmods-nvidia-open)
 IMAGE_NAME=kinoite /tmp/akmods-rpms/ublue-os/nvidia-install.sh
@@ -84,17 +92,28 @@ else
 fi
 
 ### 4. Distrobox + Podman + Kitty + Niri + Wayland portals
+# Install niri without weak deps so Fedora doesn't pull in waybar, alacritty,
+# fuzzel, mako, swaybg, or swaylock (DMS + Kitty replace them).
 dnf5 -y install \
     distrobox \
     podman \
     kitty \
-    niri \
     xwayland-satellite \
     accountsservice \
     gnome-keyring \
     xdg-desktop-portal-gnome \
     xdg-desktop-portal-gtk \
     xdg-desktop-portal-kde
+
+dnf5 -y --setopt=install_weak_deps=False install niri
+
+# Ensure none of Niri's legacy bar/terminal/launcher weak deps remain
+for pkg in waybar alacritty fuzzel mako swaybg swaylock; do
+    if rpm -q "$pkg" >/dev/null 2>&1; then
+        dnf5 -y --disablerepo='*' remove "$pkg" || true
+    fi
+done
+rm -f /usr/lib/systemd/user/niri.service.wants/waybar.service
 
 ### 5. DMS (Dux Modular Shell) + Dux Files via Dux Labs COPR
 dnf5 -y copr enable duxlabs/dux-repo

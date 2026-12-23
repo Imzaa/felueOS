@@ -6,9 +6,9 @@ STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 NIRI_DIR="${CONFIG_HOME}/niri"
 NIRI_CONFIG="${NIRI_DIR}/config.kdl"
 STATE_DIR="${STATE_HOME}/felueos"
-STAMP_FILE="${STATE_DIR}/dms-niri-initialized"
+STAMP_FILE="${STATE_DIR}/dms-niri-initialized-v2"
 
-# Only auto-configure once per user
+# Only auto-configure once per user (v2 migrates waybar/alacritty -> DMS/kitty)
 if [[ -f "$STAMP_FILE" ]]; then
     exit 0
 fi
@@ -28,6 +28,14 @@ elif ! grep -q 'dms/' "$NIRI_CONFIG"; then
     dms setup headless --compositor niri --terminal kitty --force \
         || dms setup headless --compositor niri --terminal kitty -y --force
 fi
+
+# Clean up any leftover stock Niri waybar startup or alacritty/ghostty terminal binds
+for cfg in "$NIRI_CONFIG" "${NIRI_DIR}/dms/binds.kdl"; do
+    if [[ -f "$cfg" ]]; then
+        sed -i -E 's|^([[:space:]]*)spawn-at-startup[[:space:]]+"waybar"|\1// spawn-at-startup "waybar" // disabled by FelueOS (DMS provides bar)|g' "$cfg"
+        sed -i -E 's|spawn[[:space:]]+"(alacritty|ghostty)"|spawn "kitty"|g' "$cfg"
+    fi
+done
 
 # Ensure Dux Files chooser portal dialogs float nicely in Niri
 if [[ -f "$NIRI_CONFIG" ]] && ! grep -q 'dev\\\.duxlabs\\\.files\\\.chooser' "$NIRI_CONFIG"; then

@@ -1,6 +1,6 @@
 [Unit]
 Description=Initialize DMS configuration for Niri with Kitty and Dux Files
-ConditionPathExists=!%S/felueos/dms-niri-initialized
+ConditionPathExists=!%S/felueos/dms-niri-initialized-v2
 Before=niri.service dms.service
 
 [Service]
