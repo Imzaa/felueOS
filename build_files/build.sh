@@ -7,8 +7,6 @@ chmod 0755 /usr/libexec/felueos-dms-niri-init
 
 ### 1. Strip optional KDE & base bloat (keep minimal KDE Plasma + essentials)
 BLOAT_CANDIDATES=(
-    firefox
-    firefox-langpacks
     toolbox
     konsole
     kwrite
@@ -94,7 +92,8 @@ fi
 ### 4. Distrobox + Podman + Kitty + Niri + Wayland portals & DMS system helpers
 # Install niri without weak deps so Fedora doesn't pull in waybar, alacritty,
 # fuzzel, mako, swaybg, or swaylock (DMS + Kitty replace them).
-dnf5 -y install \
+dnf5 -y "${MM_REPO_ARGS[@]}" install \
+    firefox \
     distrobox \
     podman \
     kitty \
@@ -201,6 +200,7 @@ done
 
 # Sanity-check key packages and commands
 rpm -q \
+    firefox \
     distrobox \
     podman \
     kitty \
@@ -229,6 +229,7 @@ rpm -q \
     asusctl \
     asusctl-rog-gui
 command -v dms
+command -v firefox
 command -v dfiles || command -v dux-files
 command -v kitty
 command -v niri
