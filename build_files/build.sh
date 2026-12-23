@@ -213,7 +213,6 @@ rpm -q \
     playerctl \
     ddcutil \
     cava \
-    dgop \
     steam \
     steam-devices \
     gamescope \
@@ -231,6 +230,7 @@ rpm -q \
 command -v dms
 command -v firefox
 command -v dfiles || command -v dux-files
+command -v dgop
 command -v kitty
 command -v niri
 command -v steam
