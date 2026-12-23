@@ -20,12 +20,14 @@ fi
 mkdir -p "$NIRI_DIR" "$STATE_DIR"
 
 # If config.kdl does not exist, initialize fresh; if a pre-DMS stock config exists
-# without any dms/ include, force-initialize (dms backs up the previous config.kdl).
+# without any dms/ include, force-initialize with DMS stock binds (dms backs up the previous config.kdl).
 if [[ ! -f "$NIRI_CONFIG" ]]; then
-    dms setup headless --compositor niri --terminal kitty --skip-existing \
+    dms setup headless --compositor niri --terminal kitty --stock-binds --skip-existing \
+        || dms setup headless --compositor niri --terminal kitty --skip-existing \
         || dms setup headless --compositor niri --terminal kitty -y
 elif ! grep -q 'dms/' "$NIRI_CONFIG"; then
-    dms setup headless --compositor niri --terminal kitty --force \
+    dms setup headless --compositor niri --terminal kitty --stock-binds --force \
+        || dms setup headless --compositor niri --terminal kitty --force \
         || dms setup headless --compositor niri --terminal kitty -y --force
 fi
 

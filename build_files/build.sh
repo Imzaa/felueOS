@@ -91,7 +91,7 @@ else
     MM_REPO_ARGS=()
 fi
 
-### 4. Distrobox + Podman + Kitty + Niri + Wayland portals
+### 4. Distrobox + Podman + Kitty + Niri + Wayland portals & DMS system helpers
 # Install niri without weak deps so Fedora doesn't pull in waybar, alacritty,
 # fuzzel, mako, swaybg, or swaylock (DMS + Kitty replace them).
 dnf5 -y install \
@@ -103,7 +103,14 @@ dnf5 -y install \
     gnome-keyring \
     xdg-desktop-portal-gnome \
     xdg-desktop-portal-gtk \
-    xdg-desktop-portal-kde
+    xdg-desktop-portal-kde \
+    wl-clipboard \
+    cliphist \
+    brightnessctl \
+    playerctl \
+    ddcutil \
+    qt6-qtmultimedia \
+    fira-code-fonts
 
 dnf5 -y --setopt=install_weak_deps=False install niri
 
@@ -115,14 +122,21 @@ for pkg in waybar alacritty fuzzel mako swaybg swaylock; do
 done
 rm -f /usr/lib/systemd/user/niri.service.wants/waybar.service
 
-### 5. DMS (Dux Modular Shell) + Dux Files via Dux Labs COPR
+### 5. DMS (Dux Modular Shell) + Dux Files + DMS companions via Dux Labs COPR
 dnf5 -y copr enable duxlabs/dux-repo
 dnf5 -y copr enable duxlabs/dms
 
 dnf5 -y install \
     dms \
     dux-files \
-    matugen
+    matugen \
+    cava \
+    dgop \
+    material-symbols-fonts
+
+# Install dsearch (packaged as danksearch or dux-search) and Qt6 theming helper
+dnf5 -y install danksearch || dnf5 -y install dux-search || true
+dnf5 -y install qt6ct-kde || dnf5 -y install qt6ct || true
 
 dnf5 -y copr disable duxlabs/dux-repo
 dnf5 -y copr disable duxlabs/dms
@@ -193,6 +207,13 @@ rpm -q \
     niri \
     dms \
     dux-files \
+    wl-clipboard \
+    cliphist \
+    brightnessctl \
+    playerctl \
+    ddcutil \
+    cava \
+    dgop \
     steam \
     steam-devices \
     gamescope \
