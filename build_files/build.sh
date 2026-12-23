@@ -129,9 +129,9 @@ dnf5 -y "${STEAM_REPO_ARGS[@]}" "${MM_REPO_ARGS[@]}" install \
     steam \
     steam-devices \
     gamescope \
-    gamemode \
+    gamemode.x86_64 \
     gamemode.i686 \
-    mangohud \
+    mangohud.x86_64 \
     mangohud.i686 \
     vulkan-tools \
     wine \
@@ -159,6 +159,7 @@ dnf5 -y "${TERRA_ARGS[@]}" "${MM_REPO_ARGS[@]}" install \
     podman-compose
 
 # Keep third-party repos disabled on the final booted image
+dnf5 config-manager setopt terra.enabled=0 terra-extras.enabled=0 rpmfusion-nonfree-steam.enabled=0 2>/dev/null || true
 for repo in /etc/yum.repos.d/terra*.repo /etc/yum.repos.d/rpmfusion-nonfree-steam.repo; do
     if [[ -f "$repo" ]]; then
         sed -i 's/^enabled=1/enabled=0/' "$repo"
@@ -176,15 +177,17 @@ rpm -q \
     steam \
     steam-devices \
     gamescope \
-    gamemode \
-    mangohud \
+    gamemode.x86_64 \
+    gamemode.i686 \
+    mangohud.x86_64 \
+    mangohud.i686 \
     wine \
     winetricks \
     winboat \
     freerdp \
     podman-compose \
     asusctl \
-    rog-control-center
+    asusctl-rog-gui
 command -v dms
 command -v dfiles || command -v dux-files
 command -v kitty
@@ -193,6 +196,7 @@ command -v steam
 command -v wine
 command -v winetricks
 command -v winboat
+command -v rog-control-center
 
 ### 8. Niri portal routing (Dux Files -> KDE -> GTK for FileChooser; GNOME for ScreenCast)
 # Detect exact portal name shipped by dux-files (typically dfiles.portal)
